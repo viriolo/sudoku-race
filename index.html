@@ -1,0 +1,602 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku Race</title>
+<style>
+  :root {
+    --bg: #f6f4ef; --ink: #1d1d1f; --muted: #6b6b70; --line: #2a2a2e; --thin: #c9c6bd;
+    --entry: #2a5bd7; --sel: #ffe8a3; --peer: #efece4; --same: #fff3c9;
+    --ok: #2f8f4e; --btn: #ffffff; --card: #fffdf8; --accent: #2a5bd7; --gold: #d9a400;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #17171a; --ink: #ececf0; --muted: #9a9aa2; --line: #d8d8de; --thin: #44444b;
+      --entry: #7ea6ff; --sel: #5a4a1a; --peer: #232328; --same: #3d3518;
+      --ok: #5ccf86; --btn: #222226; --card: #1f1f23; --accent: #7ea6ff; --gold: #f2c94c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; justify-content: center; padding: 18px 12px 40px; }
+  main { width: 100%; max-width: 880px; }
+  h1 { font-size: 1.35rem; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 16px; font-size: 0.9rem; }
+  button, input, select { font: inherit; }
+  button { border: 1px solid var(--thin); background: var(--btn); color: var(--ink);
+    border-radius: 8px; padding: 9px 12px; cursor: pointer; }
+  button:active { transform: scale(0.97); }
+  button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  button:disabled { opacity: 0.45; cursor: default; }
+  input, select { padding: 9px 10px; border-radius: 8px; border: 1px solid var(--thin);
+    background: var(--btn); color: var(--ink); }
+  .card { background: var(--card); border: 1px solid var(--thin); border-radius: 12px; padding: 14px; }
+
+  /* Lobby */
+  #lobby { max-width: 420px; }
+  #lobby label { display: block; font-size: 0.85rem; color: var(--muted); margin: 10px 0 4px; }
+  #lobby input { width: 100%; }
+  #lobby button { margin-top: 14px; width: 100%; }
+  .note { font-size: 0.8rem; color: var(--muted); line-height: 1.45; margin-top: 12px; }
+
+  /* Game */
+  #game { display: none; }
+  .layout { display: flex; gap: 18px; align-items: flex-start; }
+  @media (max-width: 700px) { .layout { flex-direction: column-reverse; } }
+  .left { flex: 0 1 470px; width: 100%; }
+  .right { flex: 1; min-width: 230px; width: 100%; }
+  .topbar { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  #timer { font-variant-numeric: tabular-nums; font-size: 1.1rem; }
+  #roomTag { color: var(--muted); font-size: 0.85rem; }
+  .boardwrap { position: relative; }
+  #board { display: grid; grid-template-columns: repeat(9, 1fr); border: 3px solid var(--line);
+    aspect-ratio: 1; width: 100%; user-select: none; background: var(--bg); }
+  .cell { position: relative; display: flex; align-items: center; justify-content: center;
+    border-right: 1px solid var(--thin); border-bottom: 1px solid var(--thin);
+    font-size: clamp(1.1rem, 5.5vw, 1.7rem); cursor: pointer; color: var(--entry); }
+  .cell:nth-child(9n) { border-right: none; }
+  .cell.c2, .cell.c5 { border-right: 2px solid var(--line); }
+  .cell.r2, .cell.r5 { border-bottom: 2px solid var(--line); }
+  .cell.r8 { border-bottom: none; }
+  .cell.given { color: var(--ink); font-weight: 650; cursor: default; }
+  .cell.peer { background: var(--peer); }
+  .cell.same { background: var(--same); }
+  .cell.sel { background: var(--sel); }
+  .notes { position: absolute; inset: 2px; display: grid; grid-template-columns: repeat(3, 1fr);
+    font-size: clamp(0.5rem, 2.2vw, 0.7rem); color: var(--muted); }
+  .notes span { display: flex; align-items: center; justify-content: center; }
+  #overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    justify-content: center; background: color-mix(in srgb, var(--bg) 88%, transparent);
+    text-align: center; padding: 20px; }
+  #overlay .big { font-size: 3.5rem; font-weight: 700; }
+  #overlay .msg { color: var(--muted); max-width: 300px; line-height: 1.4; }
+  #pad { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; margin-top: 12px; }
+  #pad button { font-size: 1.2rem; padding: 10px 0; }
+  .tools { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 8px; }
+  .tools button { font-size: 0.85rem; }
+  #notesBtn.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  .start { display: flex; gap: 8px; margin-bottom: 14px; }
+  .start select { flex: 0 0 auto; }
+  .start button { flex: 1; }
+  h2 { font-size: 0.95rem; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  #players { list-style: none; margin: 0; padding: 0; }
+  #players li { padding: 8px 0; border-bottom: 1px solid var(--thin); }
+  #players li:last-child { border-bottom: none; }
+  .prow { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+  .pname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pname .you { color: var(--muted); font-weight: 400; font-size: 0.8rem; }
+  .pstat { font-variant-numeric: tabular-nums; font-size: 0.85rem; color: var(--muted); white-space: nowrap; }
+  .pstat.done { color: var(--ok); font-weight: 600; }
+  .bar { height: 6px; border-radius: 3px; background: var(--peer); margin-top: 6px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); border-radius: 3px; transition: width .3s; }
+  .bar.done > div { background: var(--ok); }
+  .medal { margin-right: 4px; }
+  #status { font-size: 0.8rem; color: var(--muted); margin-top: 10px; line-height: 1.4; }
+  #leaveBtn, #copyBtn { margin-top: 8px; width: 100%; font-size: 0.85rem; }
+  #copyBtn { margin-top: 12px; }
+</style>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body>
+<main>
+  <h1>🏁 Sudoku Race</h1>
+  <p class="sub">Everyone gets the same puzzle at the same moment. First to finish wins.</p>
+
+  <section id="lobby" class="card">
+    <label for="nameIn">Your name</label>
+    <input id="nameIn" maxlength="20" placeholder="e.g. Brad" autocomplete="off">
+    <label for="codeIn">Race code (share this with your friends)</label>
+    <input id="codeIn" maxlength="20" placeholder="e.g. friday" autocomplete="off">
+    <button id="joinBtn" class="primary">Join race</button>
+    <p class="note">Everyone who uses the same race code plays together. After joining, press <b>Copy invite link</b>
+      and send it to your friends. Once everyone's in, anyone can press <b>Start race</b>.</p>
+  </section>
+
+  <section id="game">
+    <div class="layout">
+      <div class="left">
+        <div class="topbar"><span id="roomTag"></span><span id="timer">00:00</span></div>
+        <div class="boardwrap">
+          <div id="board" aria-label="Sudoku board"></div>
+          <div id="overlay"><div class="big">⏳</div><div class="msg">Waiting for someone to press <b>Start race</b>.</div></div>
+        </div>
+        <div id="pad"></div>
+        <div class="tools">
+          <button id="notesBtn">✏️ Notes</button>
+          <button id="eraseBtn">⌫ Erase</button>
+          <button id="undoBtn">↶ Undo</button>
+        </div>
+      </div>
+      <div class="right">
+        <div class="card">
+          <div class="start">
+            <select id="level" aria-label="Difficulty">
+              <option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option>
+            </select>
+            <button id="startBtn" class="primary">▶ Start race</button>
+          </div>
+          <h2 id="playersTitle">Players</h2>
+          <ul id="players"></ul>
+          <div id="status"></div>
+          <button id="copyBtn">🔗 Copy invite link</button>
+          <button id="leaveBtn">Change name or code</button>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+// ---------- Small helpers ----------
+const $ = id => document.getElementById(id);
+const fmt = ms => { const s = Math.floor(ms / 1000); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
+const cleanCode = s => s.toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 20);
+const cleanName = s => s.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁠-⁯]/g, "").trim().slice(0, 20);
+function store(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+function recall(k) { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } }
+
+// ---------- Seeded random numbers ----------
+// Every player uses the same "seed", so every page builds exactly the same puzzle.
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+// ---------- Puzzle generator ----------
+const CLUES = { easy: 40, medium: 32, hard: 26 };
+function canPlace(g, i, v) {
+  const r = Math.floor(i / 9), c = i % 9, br = r - r % 3, bc = c - c % 3;
+  for (let k = 0; k < 9; k++) {
+    if (g[r * 9 + k] === v || g[k * 9 + c] === v) return false;
+    if (g[(br + Math.floor(k / 3)) * 9 + bc + k % 3] === v) return false;
+  }
+  return true;
+}
+function shuffled(a, rnd) { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function fill(g, rnd) {
+  const i = g.indexOf(0); if (i < 0) return true;
+  for (const v of shuffled([1, 2, 3, 4, 5, 6, 7, 8, 9], rnd)) {
+    if (canPlace(g, i, v)) { g[i] = v; if (fill(g, rnd)) return true; g[i] = 0; }
+  }
+  return false;
+}
+function countSolutions(g, limit = 2) {
+  let best = -1, bestOpts = null;
+  for (let i = 0; i < 81; i++) if (!g[i]) {
+    const opts = []; for (let v = 1; v <= 9; v++) if (canPlace(g, i, v)) opts.push(v);
+    if (!opts.length) return 0;
+    if (!bestOpts || opts.length < bestOpts.length) { best = i; bestOpts = opts; if (opts.length === 1) break; }
+  }
+  if (best < 0) return 1;
+  let n = 0;
+  for (const v of bestOpts) { g[best] = v; n += countSolutions(g, limit - n); g[best] = 0; if (n >= limit) break; }
+  return n;
+}
+function generate(seed, level) {
+  const rnd = mulberry32(seed);
+  const sol = Array(81).fill(0); fill(sol, rnd);
+  const puz = [...sol];
+  let clues = 81;
+  for (const i of shuffled([...Array(81).keys()], rnd)) {
+    if (clues <= CLUES[level]) break;
+    const keep = puz[i]; puz[i] = 0;
+    if (countSolutions([...puz]) !== 1) puz[i] = keep; else clues--;
+  }
+  return { puzzle: puz, solution: sol };
+}
+
+// ---------- Game state ----------
+let me = { name: "", code: "" };
+let race = null;            // { id, seed, level } — the race this page is playing
+let puzzle = null, solution = null;
+let values = [], notes = [], history = [];
+let selected = null, notesMode = false;
+let phase = "waiting";      // waiting | countdown | playing | done
+let startedAt = 0, finishMs = 0, countdownTimer = null;
+
+const board = $("board"), cells = [];
+for (let i = 0; i < 81; i++) {
+  const d = document.createElement("div");
+  d.className = `cell r${Math.floor(i / 9)} c${i % 9}`;
+  d.addEventListener("click", () => { selected = i; render(); });
+  board.appendChild(d); cells.push(d);
+}
+for (let n = 1; n <= 9; n++) {
+  const b = document.createElement("button"); b.textContent = n;
+  b.addEventListener("click", () => enter(n)); $("pad").appendChild(b);
+}
+
+const isGiven = i => puzzle && puzzle[i] !== 0;
+const peersOf = i => {
+  const r = Math.floor(i / 9), c = i % 9, out = [];
+  for (let j = 0; j < 81; j++) {
+    const rr = Math.floor(j / 9), cc = j % 9;
+    if (j !== i && (rr === r || cc === c || (rr - rr % 3 === r - r % 3 && cc - cc % 3 === c - c % 3))) out.push(j);
+  }
+  return out;
+};
+const canPlay = () => phase === "playing";
+const filledCount = () => puzzle ? values.filter((v, i) => v && !puzzle[i]).length : 0;
+const emptyCount = () => puzzle ? puzzle.filter(v => !v).length : 0;
+
+function enter(n) {
+  if (!canPlay() || selected === null || isGiven(selected)) return;
+  history.push({ i: selected, v: values[selected], n: [...notes[selected]] });
+  if (notesMode) {
+    if (values[selected]) return;
+    const s = notes[selected];
+    notes[selected] = s.includes(n) ? s.filter(x => x !== n) : [...s, n];
+  } else {
+    values[selected] = values[selected] === n ? 0 : n;
+    notes[selected] = [];
+    if (values[selected]) peersOf(selected).forEach(j => notes[j] = notes[j].filter(x => x !== n));
+  }
+  afterMove();
+}
+function erase() {
+  if (!canPlay() || selected === null || isGiven(selected)) return;
+  history.push({ i: selected, v: values[selected], n: [...notes[selected]] });
+  values[selected] = 0; notes[selected] = []; afterMove();
+}
+function undo() {
+  if (!canPlay()) return;
+  const h = history.pop(); if (!h) return;
+  values[h.i] = h.v; notes[h.i] = h.n; selected = h.i; afterMove();
+}
+function afterMove() {
+  if (values.every((v, i) => v === solution[i])) {
+    phase = "done"; finishMs = Date.now() - startedAt;
+    showOverlay("🎉", `You finished in ${fmt(finishMs)}!`);
+  }
+  render(); sendPresence(); saveProgress();
+}
+
+// Keep your own progress if the page reloads mid-race
+function saveProgress() {
+  if (!race) return;
+  store("sudoku-race-progress", JSON.stringify({ id: race.id, code: me.code, values, notes, startedAt, phase, finishMs }));
+}
+
+function render() {
+  const selVal = selected !== null ? values[selected] : 0;
+  const near = selected !== null ? new Set(peersOf(selected)) : new Set();
+  cells.forEach((d, i) => {
+    d.classList.toggle("given", !!isGiven(i));
+    d.classList.toggle("sel", i === selected && !!puzzle);
+    d.classList.toggle("peer", near.has(i) && !!puzzle);
+    d.classList.toggle("same", !!selVal && values[i] === selVal && i !== selected);
+    if (!puzzle) { d.textContent = ""; return; }
+    if (values[i]) d.textContent = values[i];
+    else if (notes[i].length) {
+      d.innerHTML = '<div class="notes">' + [1,2,3,4,5,6,7,8,9].map(n => `<span>${notes[i].includes(n) ? n : ""}</span>`).join("") + "</div>";
+    } else d.textContent = "";
+  });
+  $("notesBtn").classList.toggle("on", notesMode);
+  renderPlayers();
+}
+
+function showOverlay(big, msg) {
+  const o = $("overlay"); o.style.display = "flex";
+  o.querySelector(".big").textContent = big;
+  o.querySelector(".msg").textContent = msg;
+}
+function hideOverlay() { $("overlay").style.display = "none"; }
+
+// ---------- Starting / joining a race ----------
+function adoptRace(r) {
+  race = { id: r.id, seed: r.seed, level: r.level };
+  let resume = null;
+  try { resume = JSON.parse(recall("sudoku-race-progress") || "null"); } catch (e) {}
+  if (!(resume && resume.id === race.id && resume.code === me.code && Array.isArray(resume.values) && resume.values.length === 81)) resume = null;
+  showOverlay("…", "Building the puzzle…");
+  setTimeout(() => {
+    const g = generate(race.seed, race.level);
+    puzzle = g.puzzle; solution = g.solution;
+    values = [...puzzle]; notes = Array.from({ length: 81 }, () => []); history = [];
+    selected = null; finishMs = 0;
+    clearInterval(countdownTimer);
+    if (resume) {
+      values = resume.values; notes = resume.notes; startedAt = resume.startedAt;
+      phase = resume.phase; finishMs = resume.finishMs || 0;
+      if (phase === "done") showOverlay("🎉", `You finished in ${fmt(finishMs)}!`); else { phase = "playing"; hideOverlay(); }
+      render(); sendPresence(); return;
+    }
+    phase = "countdown"; let n = 3;
+    showOverlay(String(n), `${race.level[0].toUpperCase() + race.level.slice(1)} race starting…`);
+    render(); sendPresence();
+    countdownTimer = setInterval(() => {
+      n--;
+      if (n > 0) { showOverlay(String(n), "Get ready…"); return; }
+      clearInterval(countdownTimer);
+      phase = "playing"; startedAt = Date.now(); hideOverlay();
+      render(); sendPresence(); saveProgress();
+    }, 1000);
+  }, 30);
+}
+
+function startRace() {
+  const r = { id: Date.now() * 1000 + Math.floor(Math.random() * 1000), seed: Math.floor(Math.random() * 2 ** 31), level: $("level").value };
+  adoptRace(r);
+}
+
+// ---------- Talking to the other players (PeerJS) ----------
+// The first person to join a race code becomes the "host". Everyone else
+// connects to the host, who passes everyone's progress on to the others.
+// If the host leaves, the others reconnect and one of them becomes the host.
+const PREFIX = "sudokurace-v1-";
+let peer = null, isHost = false, hostConn = null, myId = null;
+const conns = new Map();      // host only: guest id -> connection
+const players = new Map();    // host only: id -> state
+let guestList = [];           // guest only: everyone, as the host last told us
+let broadcastTimer = null, reconnectTimer = null;
+const lastHeard = new Map();  // host only: guest id -> time we last heard from them
+let lastFromHost = 0;         // guest only
+
+// Heartbeat: the host re-sends the scoreboard every 3 s and each guest re-sends
+// its progress. If someone goes quiet, they're treated as gone.
+setInterval(() => {
+  if (!peer) return;
+  const now = Date.now();
+  if (isHost) {
+    for (const [id, t] of lastHeard) if (now - t > 10000) {
+      const c = conns.get(id); if (c) { try { c.close(); } catch (e) {} }
+      conns.delete(id); players.delete(id); lastHeard.delete(id);
+    }
+    scheduleBroadcast();
+  } else if (hostConn && hostConn.open) {
+    sendPresence();
+    if (lastFromHost && now - lastFromHost > 9000) {
+      setStatus("Lost the host — reconnecting…");
+      lastFromHost = 0;
+      scheduleReconnect(Math.random() * 1500);
+    }
+  }
+}, 3000);
+
+const setStatus = t => { $("status").textContent = t; };
+function myState() {
+  return { name: me.name, race, filled: filledCount(), total: emptyCount(), phase, time: phase === "done" ? finishMs : null };
+}
+
+// Everything from other players is checked before use (it could be anything).
+function readState(s) {
+  if (!s || typeof s !== "object") return null;
+  const r = s.race;
+  const okRace = r && typeof r === "object" && Number.isFinite(r.id) && Number.isFinite(r.seed) && Object.hasOwn(CLUES, r.level);
+  return {
+    name: typeof s.name === "string" ? cleanName(s.name) || "Player" : "Player",
+    race: okRace ? { id: r.id, seed: r.seed, level: r.level } : null,
+    filled: Number.isFinite(s.filled) ? s.filled : 0, total: Number.isFinite(s.total) ? s.total : 0,
+    phase: ["waiting", "countdown", "playing", "done"].includes(s.phase) ? s.phase : "waiting",
+    time: Number.isFinite(s.time) ? s.time : null,
+  };
+}
+function maybeAdopt(r) { if (r && (!race || r.id > race.id)) adoptRace(r); }
+
+function sendPresence() {           // called whenever my own progress changes
+  if (!peer) return;
+  if (isHost) { players.set(myId, myState()); scheduleBroadcast(); }
+  else if (hostConn && hostConn.open) { try { hostConn.send({ t: "me", s: myState() }); } catch (e) {} }
+}
+function scheduleBroadcast() {
+  clearTimeout(broadcastTimer);
+  broadcastTimer = setTimeout(() => {
+    if (!isHost) return;
+    players.set(myId, myState());
+    const msg = { t: "state", race, players: [...players].map(([id, st]) => ({ id, s: st })) };
+    for (const c of conns.values()) if (c.open) { try { c.send(msg); } catch (e) {} }
+    renderPlayers();
+  }, 120);
+}
+
+function teardown() {
+  clearTimeout(reconnectTimer); clearTimeout(broadcastTimer);
+  const p = peer; peer = null;
+  if (p) { try { p.destroy(); } catch (e) {} }
+  conns.clear(); players.clear(); lastHeard.clear(); lastFromHost = 0; guestList = []; hostConn = null; isHost = false; myId = null;
+}
+function scheduleReconnect(ms) { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectRoom, ms); }
+
+function connectRoom() {
+  if (typeof Peer === "undefined") {
+    setStatus("Couldn't load live play (check your internet connection). You can still race solo.");
+    return;
+  }
+  teardown();
+  setStatus("Connecting…");
+  const p = new Peer(PREFIX + me.code);   // try to be the host for this race code
+  peer = p;
+  p.on("open", id => {
+    if (peer !== p) return;
+    isHost = true; myId = id;
+    players.set(myId, myState());
+    setStatus("Connected. Connected — you're hosting. If you leave, someone else takes over automatically.");
+    renderPlayers();
+  });
+  p.on("connection", c => {
+    if (peer !== p || !isHost) { try { c.close(); } catch (e) {} return; }
+    conns.set(c.peer, c);
+    c.on("open", scheduleBroadcast);
+    lastHeard.set(c.peer, Date.now());
+    c.on("data", d => {
+      lastHeard.set(c.peer, Date.now());
+      if (!d || d.t !== "me") return;
+      const st = readState(d.s); if (!st) return;
+      players.set(c.peer, st);
+      maybeAdopt(st.race);
+      scheduleBroadcast();
+    });
+    c.on("close", () => { conns.delete(c.peer); players.delete(c.peer); lastHeard.delete(c.peer); scheduleBroadcast(); });
+  });
+  p.on("error", err => {
+    if (peer !== p) return;
+    if (err.type === "unavailable-id") { try { p.destroy(); } catch (e) {} peer = null; joinAsGuest(); }
+    else { setStatus("Connection problem — retrying…"); scheduleReconnect(2500); }
+  });
+  p.on("disconnected", () => { if (peer === p && !p.destroyed) { try { p.reconnect(); } catch (e) {} } });
+}
+
+function joinAsGuest() {
+  const p = new Peer();
+  peer = p; isHost = false;
+  p.on("open", id => {
+    if (peer !== p) return;
+    myId = id;
+    const c = p.connect(PREFIX + me.code, { reliable: true });
+    hostConn = c;
+    c.on("open", () => { lastFromHost = Date.now(); setStatus("Connected. Friends who use the same code will appear here."); sendPresence(); });
+    c.on("data", d => {
+      lastFromHost = Date.now();
+      if (!d || d.t !== "state" || !Array.isArray(d.players)) return;
+      guestList = d.players.slice(0, 50)
+        .map(x => x && typeof x.id === "string" ? { id: x.id, st: readState(x.s) } : null)
+        .filter(x => x && x.st);
+      maybeAdopt(readState({ race: d.race }).race);
+      renderPlayers();
+    });
+    c.on("close", () => {
+      if (peer !== p) return;
+      setStatus("The host left — reconnecting…");
+      scheduleReconnect(400 + Math.random() * 1600);   // random wait so one person becomes the new host
+    });
+  });
+  p.on("error", err => {
+    if (peer !== p) return;
+    // peer-unavailable: the host just left; try again (we may become the host)
+    scheduleReconnect(err.type === "peer-unavailable" ? 300 + Math.random() * 900 : 2500);
+  });
+}
+
+function renderPlayers() {
+  const list = $("players"); list.textContent = "";
+  const mine = { id: myId, isMe: true, ...myState() };
+  let others = [];
+  if (isHost) others = [...players].filter(([id]) => id !== myId).map(([id, st]) => ({ id, ...st }));
+  else others = guestList.filter(x => x.id !== myId).map(x => ({ id: x.id, ...x.st }));
+  const everyone = [mine, ...others];
+  const inRace = x => race && x.race && x.race.id === race.id;
+  everyone.sort((a, b) => {
+    const ad = inRace(a) && a.phase === "done", bd = inRace(b) && b.phase === "done";
+    if (ad !== bd) return ad ? -1 : 1;
+    if (ad && bd) return (a.time ?? 1e12) - (b.time ?? 1e12);
+    const ar = inRace(a), br = inRace(b);
+    if (ar !== br) return ar ? -1 : 1;
+    return (b.filled / (b.total || 1)) - (a.filled / (a.total || 1));
+  });
+  const medals = ["🥇", "🥈", "🥉"]; let place = 0;
+  for (const x of everyone) {
+    const li = document.createElement("li");
+    const row = document.createElement("div"); row.className = "prow";
+    const nm = document.createElement("span"); nm.className = "pname";
+    const done = inRace(x) && x.phase === "done";
+    if (done && place < 3) { const m = document.createElement("span"); m.className = "medal"; m.textContent = medals[place]; nm.appendChild(m); }
+    if (done) place++;
+    nm.appendChild(document.createTextNode(x.name));
+    if (x.isMe) { const y = document.createElement("span"); y.className = "you"; y.textContent = " (you)"; nm.appendChild(y); }
+    const st = document.createElement("span"); st.className = "pstat";
+    if (!race) st.textContent = "ready";
+    else if (!inRace(x)) st.textContent = "not in this race";
+    else if (done) { st.textContent = `finished ${fmt(x.time)}`; st.classList.add("done"); }
+    else if (x.phase === "countdown") st.textContent = "starting…";
+    else st.textContent = `${x.filled}/${x.total} filled`;
+    row.append(nm, st); li.appendChild(row);
+    if (race && inRace(x)) {
+      const bar = document.createElement("div"); bar.className = "bar" + (done ? " done" : "");
+      const f = document.createElement("div");
+      f.style.width = (done ? 100 : Math.min(100, Math.round(100 * x.filled / (x.total || 1)))) + "%";
+      bar.appendChild(f); li.appendChild(bar);
+    }
+    list.appendChild(li);
+  }
+  $("playersTitle").textContent = `Players (${everyone.length})`;
+}
+
+// ---------- Lobby ----------
+$("nameIn").value = recall("sudoku-race-name");
+$("codeIn").value = recall("sudoku-race-code");
+$("joinBtn").onclick = () => {
+  const name = cleanName($("nameIn").value), code = cleanCode($("codeIn").value);
+  if (!name) { $("nameIn").focus(); return; }
+  if (!code) { $("codeIn").focus(); return; }
+  me = { name, code };
+  store("sudoku-race-name", name); store("sudoku-race-code", code);
+  $("lobby").style.display = "none"; $("game").style.display = "block";
+  $("roomTag").textContent = `Race code: ${code}`;
+  render();
+  if (location.hash.slice(1) !== code) history.replaceState(null, "", "#" + code);
+  connectRoom();
+};
+$("leaveBtn").onclick = () => {
+  teardown();
+  $("game").style.display = "none"; $("lobby").style.display = "block";
+};
+$("copyBtn").onclick = async () => {
+  const link = location.href.split("#")[0] + "#" + me.code;
+  try { await navigator.clipboard.writeText(link); $("copyBtn").textContent = "✓ Link copied — send it to your friends"; }
+  catch (e) { $("copyBtn").textContent = link; }
+  setTimeout(() => { $("copyBtn").textContent = "🔗 Copy invite link"; }, 3000);
+};
+// A link like …/#friday fills in the race code for you
+const hashCode = cleanCode(decodeURIComponent(location.hash.slice(1)));
+if (hashCode) $("codeIn").value = hashCode;
+$("startBtn").onclick = startRace;
+$("notesBtn").onclick = () => { notesMode = !notesMode; render(); };
+$("eraseBtn").onclick = erase;
+$("undoBtn").onclick = undo;
+
+document.addEventListener("keydown", e => {
+  if ($("game").style.display !== "block" || e.target.tagName === "INPUT") return;
+  if ((e.ctrlKey || e.metaKey) && e.key === "z") { e.preventDefault(); return undo(); }
+  if (e.key >= "1" && e.key <= "9") return enter(+e.key);
+  if (["Backspace", "Delete", "0"].includes(e.key)) return erase();
+  if (e.key === "n" || e.key === "N") { notesMode = !notesMode; return render(); }
+  const mv = { ArrowUp: -9, ArrowDown: 9, ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (mv !== undefined) {
+    e.preventDefault();
+    if (selected === null) selected = 0;
+    else {
+      const r = Math.floor(selected / 9), c = selected % 9;
+      if (e.key === "ArrowUp" && r > 0) selected -= 9;
+      if (e.key === "ArrowDown" && r < 8) selected += 9;
+      if (e.key === "ArrowLeft" && c > 0) selected -= 1;
+      if (e.key === "ArrowRight" && c < 8) selected += 1;
+    }
+    render();
+  }
+});
+
+setInterval(() => {
+  if (phase === "playing") $("timer").textContent = fmt(Date.now() - startedAt);
+  else if (phase === "done") $("timer").textContent = fmt(finishMs);
+  else $("timer").textContent = "00:00";
+}, 250);
+</script>
+</body>
+</html>
